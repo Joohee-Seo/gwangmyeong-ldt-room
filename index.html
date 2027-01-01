@@ -1,0 +1,1933 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>광명 LDT 강의실 예약·관리</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            emerald: { 700: '#047857', 800: '#065F46' },
+            indigo: { 600: '#4F46E5', 700: '#4338CA' }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8FAFC;
+      color: #0F172A;
+      -webkit-tap-highlight-color: transparent;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 16px); }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade { animation: fadeIn 0.2s ease-out forwards; }
+  </style>
+</head>
+<body class="font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight truncate">광명 LDT 강의실 예약·관리</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 truncate">시연용 샘플 비밀번호: 1111 · 관리자 PIN: 1234</p>
+        </div>
+      </div>
+      <div id="sync-status" class="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span>실시간 연동</span>
+      </div>
+    </div>
+
+    <!-- Desktop / Tablet Navigation -->
+    <nav class="hidden sm:block border-t border-slate-100 bg-slate-50/80">
+      <div class="max-w-3xl mx-auto px-4 py-2 grid grid-cols-4 gap-2">
+        <button data-tab="calendar" class="nav-btn py-2 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5">
+          <span>캘린더</span>
+        </button>
+        <button data-tab="apply" class="nav-btn py-2 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5">
+          <span>대여 신청</span>
+        </button>
+        <button data-tab="checkout" class="nav-btn py-2 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5">
+          <span>퇴실 점검</span>
+        </button>
+        <button data-tab="admin" class="nav-btn py-2 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5 relative">
+          <span>관리자</span>
+          <span class="admin-pending-badge hidden bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-5 pb-28 sm:pb-12">
+
+    <!-- Loading View -->
+    <div id="loading-view" class="py-20 text-center space-y-3">
+      <div class="w-10 h-10 border-4 border-emerald-700/20 border-t-emerald-700 rounded-full animate-spin mx-auto"></div>
+      <p class="text-sm text-slate-500 font-medium">강의실 일정을 불러오는 중입니다...</p>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: CALENDAR (전체 공개 일정 · 합류 · 취소 · 리더 확인)   -->
+    <!-- ========================================================= -->
+    <section id="tab-calendar" class="hidden space-y-4 animate-fade">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4">
+        <div class="flex items-center justify-between mb-3">
+          <button id="prev-month-btn" class="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition" aria-label="이전 달">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+          </button>
+          <div class="text-center">
+            <h2 id="calendar-month-title" class="text-lg font-bold text-slate-900">2027년 2월</h2>
+            <div class="flex items-center justify-center gap-1.5 mt-1">
+              <button data-jump="2027-01" class="jump-month-btn text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 font-medium transition">1월</button>
+              <button data-jump="2027-02" class="jump-month-btn text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 font-medium transition">2월</button>
+              <button data-jump="2027-03" class="jump-month-btn text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-600 font-medium transition">3월</button>
+            </div>
+          </div>
+          <button id="next-month-btn" class="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition" aria-label="다음 달">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+        </div>
+
+        <!-- Legend -->
+        <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 text-[11px] text-slate-600 pb-3 mb-2 border-b border-slate-100">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>예약 가능</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>스터디 확정</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>승인 대기</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>정규 강의</span>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="grid grid-cols-7 text-center text-xs font-semibold mb-1.5">
+          <div class="text-rose-500 py-1">일</div>
+          <div class="text-slate-600 py-1">월</div>
+          <div class="text-slate-600 py-1">화</div>
+          <div class="text-slate-600 py-1">수</div>
+          <div class="text-slate-600 py-1">목</div>
+          <div class="text-slate-600 py-1">금</div>
+          <div class="text-indigo-600 py-1">토</div>
+        </div>
+
+        <!-- Calendar Grid -->
+        <div id="calendar-grid" class="grid grid-cols-7 gap-1 sm:gap-1.5"></div>
+      </div>
+
+      <!-- Selected Day Detail Cards -->
+      <div id="day-detail-panel" class="space-y-3"></div>
+
+      <!-- Privacy Notice -->
+      <div class="bg-slate-100/90 border border-slate-200 rounded-2xl p-3.5 text-xs text-slate-600 flex items-start gap-2.5">
+        <svg class="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        <p class="leading-relaxed">
+          <strong class="text-slate-800">개인정보 보호:</strong> 공개 화면에는 원장님 성함만 표시되며 연락처는 노출되지 않습니다. 스터디 리더는 <strong>[🔑 리더 확인]</strong> 버튼에서 비밀번호(4자리)를 입력해 참여자 연락처를 확인하실 수 있습니다.
+        </p>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: RENTAL APPLICATION (1시간 단위 체크 예약)            -->
+    <!-- ========================================================= -->
+    <section id="tab-apply" class="hidden space-y-4 animate-fade">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="mb-5">
+          <h2 class="text-lg font-bold text-slate-900">강의실 대여 신청 (시간 단위)</h2>
+          <p class="text-xs text-slate-500 mt-1">원하는 날짜와 시간(1시간 단위)을 체크해 신청하세요. 같은 날이라도 겹치지 않는 시간대는 예약 가능합니다.</p>
+        </div>
+
+        <form id="rental-form" class="space-y-5">
+          <!-- Date Picker -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">희망 날짜 <span class="text-rose-500">*</span></label>
+            <input type="date" id="apply-date" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 bg-white" />
+          </div>
+
+          <!-- 1-Hour Slot Grid (09:00 ~ 22:00) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-semibold text-slate-700">이용 시간 선택 (복수 체크 가능) <span class="text-rose-500">*</span></label>
+              <button type="button" id="clear-slots-btn" class="text-[11px] font-semibold text-slate-500 hover:text-rose-600 transition">선택 초기화</button>
+            </div>
+            <div id="apply-slots-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              <!-- Populated by JS -->
+            </div>
+            <div id="apply-slots-summary" class="mt-2.5 bg-emerald-50/80 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-emerald-900 flex items-center justify-between">
+              <span>선택된 시간:</span>
+              <span id="apply-slots-summary-text" class="text-emerald-700">시간을 선택해 주세요</span>
+            </div>
+          </div>
+
+          <!-- LDT Level & Max Capacity -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">LDT 단계 / 과정 <span class="text-rose-500">*</span></label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="cursor-pointer">
+                  <input type="radio" name="ldtLevel" value="LDT 1" class="peer sr-only" checked />
+                  <div class="text-center py-2 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-emerald-700 peer-checked:text-white peer-checked:border-emerald-700 transition">LDT 1</div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="ldtLevel" value="LDT 2" class="peer sr-only" />
+                  <div class="text-center py-2 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-emerald-700 peer-checked:text-white peer-checked:border-emerald-700 transition">LDT 2</div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="ldtLevel" value="LDT 3" class="peer sr-only" />
+                  <div class="text-center py-2 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-emerald-700 peer-checked:text-white peer-checked:border-emerald-700 transition">LDT 3</div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="ldtLevel" value="통합·자유복습" class="peer sr-only" />
+                  <div class="text-center py-2 px-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 peer-checked:bg-emerald-700 peer-checked:text-white peer-checked:border-emerald-700 transition">통합·자유복습</div>
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">최대 모집 인원 (리더 포함) <span class="text-rose-500">*</span></label>
+              <select id="apply-max-capacity" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 bg-white">
+                <option value="4">4명</option>
+                <option value="6">6명</option>
+                <option value="8" selected>8명</option>
+                <option value="10">10명</option>
+                <option value="0">제한없음</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Leader Name, Phone, 4-digit PIN -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">리더(대표자) 성함 <span class="text-rose-500">*</span></label>
+              <input type="text" id="apply-name" placeholder="예: 홍길동" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">리더 전화번호 <span class="text-rose-500">*</span></label>
+              <input type="tel" id="apply-phone" placeholder="010-0000-0000" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1.5">관리·취소용 PIN (4자리) <span class="text-rose-500">*</span></label>
+              <input type="password" id="apply-pin" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="숫자 4자리" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+            </div>
+          </div>
+
+          <!-- Memo -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">한줄 안내 메모 (선택)</label>
+            <input type="text" id="apply-memo" placeholder="예: LDT 2 복습 위주입니다. 팀 없으신 분도 편하게 신청하세요!" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+          </div>
+
+          <!-- 3 Mandatory Rules -->
+          <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+            <h3 class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+              강의실 사용 필수 수칙 동의 (3가지 모두 체크 시 활성화)
+            </h3>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" class="apply-rule-check mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span><strong>[필수]</strong> 슈퍼에서 종량제 봉투 구입 및 사용</span>
+            </label>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" class="apply-rule-check mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span><strong>[필수]</strong> 분리수거 후 당일 쓰레기 <strong class="text-rose-600">실외 지정장소 완전 배출 (실내 방치 금지)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" class="apply-rule-check mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span><strong>[필수]</strong> 베드·집기 원위치 및 냉난방기·조명 전원 차단</span>
+            </label>
+          </div>
+
+          <button type="submit" id="apply-submit-btn" disabled class="w-full py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-sm transition active:scale-[0.99]">
+            강의실 대여 신청하기
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: POST-STUDY CHECKOUT (퇴실 점검 + 인증 사진)          -->
+    <!-- ========================================================= -->
+    <section id="tab-checkout" class="hidden space-y-4 animate-fade">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+        <div class="mb-5">
+          <h2 class="text-lg font-bold text-slate-900">사용 종료 후 퇴실 점검</h2>
+          <p class="text-xs text-slate-500 mt-1">다음에 사용하실 원장님들도 쾌적하게 공부하실 수 있도록 퇴실 전 점검을 완료해 주세요.</p>
+        </div>
+
+        <form id="checkout-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">스터디 일정 선택 <span class="text-rose-500">*</span></label>
+            <select id="checkout-session-select" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700 bg-white">
+              <option value="">확정된 스터디 선택 또는 직접 입력</option>
+            </select>
+          </div>
+
+          <!-- Direct Input Fields (shown when 'manual' is selected) -->
+          <div id="checkout-manual-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">사용 날짜 <span class="text-rose-500">*</span></label>
+              <input type="date" id="checkout-manual-date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">스터디명 / 과정</label>
+              <input type="text" id="checkout-manual-title" placeholder="예: LDT 자율 복습" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">점검 제출자 성함 <span class="text-rose-500">*</span></label>
+            <input type="text" id="checkout-submitter" placeholder="예: 박소영" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+          </div>
+
+          <!-- 4 Mandatory Checklist Items -->
+          <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
+            <h3 class="text-xs font-bold text-slate-800">필수 퇴실 점검 리스트 (4항목 모두 확인)</h3>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" required class="mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span>종량제 봉투 구입 및 쓰레기 수거 완료</span>
+            </label>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" required class="mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span>분리수거 및 <strong class="text-rose-600">실외 지정장소 완전 배출 완료 (강의실 내 미방치)</strong></span>
+            </label>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" required class="mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span>베드·테이블 원위치 및 바닥 정리</span>
+            </label>
+            <label class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 leading-relaxed">
+              <input type="checkbox" required class="mt-0.5 w-4 h-4 rounded text-emerald-700 shrink-0" />
+              <span>냉난방기·조명 전원 OFF 및 출입문 시건 확인</span>
+            </label>
+          </div>
+
+          <!-- Photo Upload (Max 600px JPEG) -->
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">정리 완료 인증 사진 (선택/권장)</label>
+            <div class="border-2 border-dashed border-slate-300 rounded-2xl p-4 text-center hover:border-emerald-600 transition bg-slate-50/50">
+              <input type="file" id="checkout-photo-input" accept="image/*" class="hidden" />
+              <div id="checkout-photo-placeholder" class="space-y-1.5 cursor-pointer" onclick="document.getElementById('checkout-photo-input').click()">
+                <svg class="w-8 h-8 text-slate-400 mx-auto" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                <p class="text-xs font-medium text-slate-600">터치하여 정리된 강의실 사진 촬영 또는 첨부</p>
+                <p class="text-[11px] text-slate-400">가로 최대 600px JPEG로 자동 압축 저장됩니다</p>
+              </div>
+              <div id="checkout-photo-preview-wrap" class="hidden space-y-2">
+                <img id="checkout-photo-preview" src="" alt="인증 사진 미리보기" class="max-h-52 mx-auto rounded-xl object-contain border border-slate-200 shadow-sm" />
+                <button type="button" id="checkout-photo-remove" class="text-xs text-rose-600 font-semibold hover:underline">사진 삭제</button>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">특이사항 / 비품 메모 (선택)</label>
+            <input type="text" id="checkout-note" placeholder="예: 휴지 여유분 부족 / 특이사항 없음" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+          </div>
+
+          <button type="submit" class="w-full py-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-sm transition active:scale-[0.99]">
+            퇴실 점검 완료 제출하기
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: ADMIN CONSOLE (관리자 모드 · 기본 PIN: 1234)         -->
+    <!-- ========================================================= -->
+    <section id="tab-admin" class="hidden space-y-4 animate-fade">
+      <!-- PIN Gate -->
+      <div id="admin-pin-gate" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-md mx-auto text-center space-y-4">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-emerald-700 flex items-center justify-center mx-auto">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        </div>
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">관리자 모드 인증</h2>
+          <p class="text-xs text-slate-500 mt-1">박수호 원장님 및 스케줄 관리자 전용 공간입니다.</p>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-xs text-emerald-800">
+          기본 관리자 PIN: <strong>1234</strong> (로그인 후 변경 가능)
+        </div>
+        <form id="admin-pin-form" class="space-y-3">
+          <input type="password" id="admin-pin-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" placeholder="4자리 PIN 입력" required class="w-full text-center tracking-[0.6em] text-xl font-bold rounded-xl border border-slate-300 px-4 py-3 focus:outline-none focus:ring-2 focus:ring-emerald-700/30 focus:border-emerald-700" />
+          <p id="admin-pin-error" class="hidden text-xs text-rose-600 font-medium">비밀번호가 일치하지 않습니다.</p>
+          <button type="submit" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm transition">
+            관리자 로그인
+          </button>
+        </form>
+      </div>
+
+      <!-- Unlocked Admin Console -->
+      <div id="admin-console" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">관리자 콘솔</h2>
+            <p class="text-xs text-slate-500">예약 승인, 강의 일정 차단, 전체 연락처 및 퇴실 점검 관리</p>
+          </div>
+          <button id="admin-logout-btn" class="text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition">잠금</button>
+        </div>
+
+        <!-- Admin Sub-tabs -->
+        <div class="grid grid-cols-4 gap-1.5 bg-slate-200/70 p-1 rounded-2xl">
+          <button data-admin-tab="pending" class="admin-sub-btn py-2 px-1 rounded-xl text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1">
+            <span>승인 대기</span>
+            <span id="admin-sub-pending-count" class="bg-amber-500 text-white text-[10px] font-bold px-1.5 rounded-full">0</span>
+          </button>
+          <button data-admin-tab="block" class="admin-sub-btn py-2 px-1 rounded-xl text-[11px] sm:text-xs font-semibold transition">강의 막기</button>
+          <button data-admin-tab="confirmed" class="admin-sub-btn py-2 px-1 rounded-xl text-[11px] sm:text-xs font-semibold transition">확정 관리</button>
+          <button data-admin-tab="checkouts" class="admin-sub-btn py-2 px-1 rounded-xl text-[11px] sm:text-xs font-semibold transition">퇴실 점검</button>
+        </div>
+
+        <!-- Sub-tab 1: Pending -->
+        <div id="admin-panel-pending" class="space-y-3"></div>
+
+        <!-- Sub-tab 2: Block Dates -->
+        <div id="admin-panel-block" class="hidden space-y-4">
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">정규 강의 / 사용 불가 일정 막기</h3>
+            <form id="block-date-form" class="space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">시작 날짜 <span class="text-rose-500">*</span></label>
+                  <input type="date" id="block-start-date" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-700 mb-1">종료 날짜 (하루만 막을 시 비워둠)</label>
+                  <input type="date" id="block-end-date" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">차단 시간대</label>
+                <div class="flex items-center gap-3 mb-2">
+                  <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="radio" name="blockTimeMode" value="all" checked class="text-emerald-700" />
+                    <span>종일 (09:00~22:00)</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input type="radio" name="blockTimeMode" value="custom" class="text-emerald-700" />
+                    <span>특정 시간대만 선택</span>
+                  </label>
+                </div>
+                <div id="admin-block-slots-grid" class="hidden grid grid-cols-4 sm:grid-cols-5 gap-1.5 p-2.5 bg-slate-50 rounded-xl border border-slate-200"></div>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">강의명 / 사유 <span class="text-rose-500">*</span></label>
+                <input type="text" id="block-reason" placeholder="예: LDT 2 정규 강의, SCS 정규 강의, Cranial Bowl" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm transition">
+                사용 불가 일정 등록
+              </button>
+            </form>
+          </div>
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 sm:p-5">
+            <h3 class="text-sm font-bold text-slate-900 mb-3">차단된 일정 목록</h3>
+            <div id="admin-blocked-list" class="space-y-2"></div>
+          </div>
+        </div>
+
+        <!-- Sub-tab 3: Confirmed Management -->
+        <div id="admin-panel-confirmed" class="hidden space-y-3"></div>
+
+        <!-- Sub-tab 4: Checkout Inspections -->
+        <div id="admin-panel-checkouts" class="hidden space-y-3"></div>
+
+        <!-- Admin Settings -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">관리자 설정</h3>
+          <form id="change-pin-form" class="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <input type="password" id="new-pin-input" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="새 관리자 PIN (4자리)" required class="flex-1 min-w-[140px] rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shrink-0">PIN 변경</button>
+          </form>
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-500">2027년 1~2월 시연용 기본 데이터로 되돌립니다.</span>
+            <button id="reset-demo-btn" class="text-xs font-semibold text-rose-600 hover:bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200 transition shrink-0">데모 데이터 초기화</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="sm:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-30 safe-bottom">
+    <div class="grid grid-cols-4 h-16">
+      <button data-tab="calendar" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span>캘린더</span>
+      </button>
+      <button data-tab="apply" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>대여 신청</span>
+      </button>
+      <button data-tab="checkout" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>퇴실 점검</span>
+      </button>
+      <button data-tab="admin" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-semibold relative">
+        <div class="relative">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span class="admin-pending-badge hidden absolute -top-1.5 -right-2.5 bg-amber-500 text-white text-[9px] font-bold px-1.5 rounded-full">0</span>
+        </div>
+        <span>관리자</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ========================================================= -->
+  <!-- MODALS                                                    -->
+  <!-- ========================================================= -->
+
+  <!-- 1. Join Study Modal (+ 함께 실습하기) -->
+  <div id="join-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4 animate-fade">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">함께 실습하기 (참여 신청)</h3>
+        <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600 p-1">✕</button>
+      </div>
+      <div id="join-modal-info" class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-xs text-indigo-900 leading-relaxed"></div>
+      <form id="join-form" class="space-y-3">
+        <input type="hidden" id="join-booking-id" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">원장님 성함 <span class="text-rose-500">*</span></label>
+          <input type="text" id="join-name" placeholder="예: 김준래" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">연락처 <span class="text-rose-500">*</span> <span class="text-[11px] font-normal text-emerald-700">(리더·관리자만 열람)</span></label>
+          <input type="tel" id="join-phone" placeholder="010-0000-0000" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">본인 취소용 비밀번호 (숫자 4자리) <span class="text-rose-500">*</span></label>
+          <input type="password" id="join-pin" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="예: 1111" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div class="flex gap-2 pt-2">
+          <button type="button" class="close-modal-btn flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm">취소</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm">참여 신청하기</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. PIN Prompt Modal (리더 확인 / 예약 취소 / 참여자 개별 취소 공용) -->
+  <div id="pin-prompt-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4 animate-fade">
+      <div class="flex items-center justify-between">
+        <h3 id="pin-prompt-title" class="text-base font-bold text-slate-900">비밀번호 확인</h3>
+        <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600 p-1">✕</button>
+      </div>
+      <p id="pin-prompt-desc" class="text-xs text-slate-600 leading-relaxed"></p>
+      <form id="pin-prompt-form" class="space-y-3">
+        <input type="password" id="pin-prompt-input" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" placeholder="숫자 4자리 입력" required class="w-full text-center tracking-[0.5em] text-lg font-bold rounded-xl border border-slate-300 px-3 py-2.5" />
+        <p id="pin-prompt-error" class="hidden text-xs text-rose-600 font-medium text-center">비밀번호가 일치하지 않습니다.</p>
+        <div class="flex gap-2">
+          <button type="button" class="close-modal-btn flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm">취소</button>
+          <button type="submit" id="pin-prompt-submit" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">확인</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. Leader Management Modal (리더 전용 참여자 연락처 & 제외) -->
+  <div id="leader-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[85vh] flex flex-col p-5 space-y-4 animate-fade">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">🔑 리더 전용 참여자 관리</h3>
+          <p id="leader-modal-sub" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600 p-1">✕</button>
+      </div>
+      <div id="leader-participants-list" class="overflow-y-auto space-y-2 flex-1"></div>
+      <div class="space-y-2 pt-2 border-t border-slate-100">
+        <button id="leader-copy-all-btn" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm transition">
+          📋 참여자 명단·연락처 일괄 복사
+        </button>
+        <button type="button" class="close-modal-btn w-full py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs sm:text-sm">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. KakaoTalk Copy Modal (승인요청 / 취소안내 / 퇴실보고) -->
+  <div id="kakao-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4 animate-fade">
+      <div class="text-center space-y-1.5">
+        <div class="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+        </div>
+        <h3 id="kakao-modal-title" class="text-base font-bold text-slate-900">완료되었습니다</h3>
+        <p id="kakao-modal-subtitle" class="text-xs text-slate-500"></p>
+      </div>
+      <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+        <pre id="kakao-message-text" class="text-xs text-slate-800 whitespace-pre-wrap font-sans leading-relaxed"></pre>
+      </div>
+      <div class="space-y-2">
+        <button id="copy-kakao-btn" class="w-full py-3 rounded-xl bg-[#FEE500] hover:bg-[#F4DC00] text-[#191919] font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3C6.48 3 2 6.58 2 11c0 2.83 1.84 5.31 4.62 6.72-.2.74-.72 2.68-.82 3.1-.13.52.19.51.4.37.16-.11 2.55-1.73 3.58-2.43.71.1 1.45.16 2.22.16 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/></svg>
+          <span id="copy-kakao-btn-label">카톡 알림 문구 복사하기</span>
+        </button>
+        <button type="button" class="close-modal-btn w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Checkout Photo Lightbox Modal -->
+  <div id="inspection-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 animate-fade">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-900">퇴실 점검 상세 내역</h3>
+        <button type="button" class="close-modal-btn text-slate-400 hover:text-slate-600 p-1">✕</button>
+      </div>
+      <div id="inspection-modal-body" class="space-y-3 text-sm"></div>
+      <button type="button" class="close-modal-btn w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm">닫기</button>
+    </div>
+  </div>
+
+  <!-- 6. Custom Confirm Modal -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4 animate-fade">
+      <h3 id="confirm-modal-title" class="text-base font-bold text-slate-900">확인</h3>
+      <p id="confirm-modal-desc" class="text-xs text-slate-600 leading-relaxed"></p>
+      <div class="flex gap-2">
+        <button type="button" id="confirm-cancel-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 font-semibold text-sm">취소</button>
+        <button type="button" id="confirm-ok-btn" class="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap animate-fade"></div>
+
+  <!-- ========================================================= -->
+  <!-- APPLICATION LOGIC & FIREBASE FIRESTORE                    -->
+  <!-- ========================================================= -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, addDoc, updateDoc, deleteDoc, onSnapshot, getDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // --- Constants & State ---
+    const ALL_SLOTS = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]; // 09:00~10:00 ... 21:00~22:00
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'gwangmyeong-ldt-room-v2';
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let useMemoryFallback = false;
+
+    let bookings = [];   // Collection: bookings (blocked, pending, confirmed)
+    let checkouts = [];  // Collection: checkouts (post-study cleanup logs)
+    let adminPin = "1234";
+    let isAdminUnlocked = false;
+    let activeTab = "calendar";
+    let activeAdminTab = "pending";
+
+    // Calendar state (Default: Feb 2027 to immediately show sample studies & blocks)
+    let viewYear = 2027;
+    let viewMonth = 1; // 0=Jan, 1=Feb
+    let selectedDateStr = "2027-02-07";
+
+    // Apply form selected slots
+    let selectedApplySlots = new Set();
+    let selectedAdminBlockSlots = new Set();
+    let compressedPhotoDataUrl = null;
+    let currentLeaderBookingId = null;
+
+    // --- Demo Seed Data ---
+    function getDemoSeedBookings() {
+      const now = Date.now();
+      return [
+        {
+          id: "demo-block-0130",
+          date: "2027-01-30",
+          type: "blocked",
+          status: "blocked",
+          slots: [...ALL_SLOTS],
+          reason: "LDT 2 정규 강의",
+          createdAt: now - 60000
+        },
+        {
+          id: "demo-block-0131",
+          date: "2027-01-31",
+          type: "blocked",
+          status: "blocked",
+          slots: [...ALL_SLOTS],
+          reason: "LDT 2 정규 강의",
+          createdAt: now - 59000
+        },
+        {
+          id: "demo-block-0220",
+          date: "2027-02-20",
+          type: "blocked",
+          status: "blocked",
+          slots: [...ALL_SLOTS],
+          reason: "SCS 정규 강의",
+          createdAt: now - 58000
+        },
+        {
+          id: "demo-block-0221",
+          date: "2027-02-21",
+          type: "blocked",
+          status: "blocked",
+          slots: [...ALL_SLOTS],
+          reason: "SCS 정규 강의",
+          createdAt: now - 57000
+        },
+        {
+          id: "demo-confirmed-0207",
+          date: "2027-02-07",
+          type: "booking",
+          status: "confirmed",
+          slots: [10, 11, 12, 13],
+          ldtLevel: "LDT 2",
+          repName: "박소영",
+          repPhone: "010-1234-5678",
+          leaderPin: "1111",
+          maxCapacity: 8,
+          memo: "LDT 2 복습 스터디입니다. 팀 없으신 원장님도 편하게 합류해 주세요!",
+          participants: [
+            { id: "p-1", name: "류다연", phone: "010-2345-6789", pin: "1111" },
+            { id: "p-2", name: "박상우", phone: "010-3456-7890", pin: "1111" }
+          ],
+          createdAt: now - 40000
+        },
+        {
+          id: "demo-pending-0214",
+          date: "2027-02-14",
+          type: "booking",
+          status: "pending",
+          slots: [13, 14, 15, 16],
+          ldtLevel: "LDT 1",
+          repName: "윤종현",
+          repPhone: "010-4567-8901",
+          leaderPin: "1111",
+          maxCapacity: 6,
+          memo: "LDT 1 기초 복습 스터디 신청합니다.",
+          participants: [],
+          createdAt: now - 20000
+        }
+      ];
+    }
+
+    // --- Slot Formatting Helper ---
+    function formatSlotsSummary(slotsArr) {
+      if (!slotsArr || slotsArr.length === 0) return "시간 미선택";
+      const sorted = [...slotsArr].map(Number).sort((a, b) => a - b);
+      if (sorted.length === ALL_SLOTS.length) return "종일 (09:00~22:00)";
+      const ranges = [];
+      let start = sorted[0];
+      let prev = sorted[0];
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i] === prev + 1) {
+          prev = sorted[i];
+        } else {
+          ranges.push(`${String(start).padStart(2, "0")}:00~${String(prev + 1).padStart(2, "0")}:00`);
+          start = sorted[i];
+          prev = sorted[i];
+        }
+      }
+      ranges.push(`${String(start).padStart(2, "0")}:00~${String(prev + 1).padStart(2, "0")}:00`);
+      return `${ranges.join(", ")} (총 ${sorted.length}시간)`;
+    }
+
+    function formatKoreanDate(dateStr) {
+      if (!dateStr) return "";
+      const [y, m, d] = dateStr.split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      const days = ["일", "월", "화", "수", "목", "금", "토"];
+      return `${y}년 ${m}월 ${d}일 (${days[dt.getDay()]})`;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return "";
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function copyTextToClipboard(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("복사되었습니다! 카톡에 바로 붙여넣기 하세요.");
+      } catch {
+        showToast("복사에 실패했습니다. 직접 선택해 복사해 주세요.");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function openConfirmModal(title, desc, onConfirm) {
+      const modal = document.getElementById("confirm-modal");
+      document.getElementById("confirm-modal-title").textContent = title;
+      document.getElementById("confirm-modal-desc").textContent = desc;
+      modal.classList.remove("hidden");
+      const okBtn = document.getElementById("confirm-ok-btn");
+      const cancelBtn = document.getElementById("confirm-cancel-btn");
+      const close = () => { modal.classList.add("hidden"); okBtn.onclick = null; cancelBtn.onclick = null; };
+      okBtn.onclick = () => { close(); onConfirm(); };
+      cancelBtn.onclick = close;
+    }
+
+    function openKakaoModal(title, subtitle, message, btnLabel) {
+      document.getElementById("kakao-modal-title").textContent = title;
+      document.getElementById("kakao-modal-subtitle").textContent = subtitle;
+      document.getElementById("kakao-message-text").textContent = message;
+      document.getElementById("copy-kakao-btn-label").textContent = btnLabel;
+      document.getElementById("copy-kakao-btn").onclick = () => copyTextToClipboard(message);
+      document.getElementById("kakao-modal").classList.remove("hidden");
+    }
+
+    function openPinPrompt(title, desc, expectedPin, onSuccess) {
+      const modal = document.getElementById("pin-prompt-modal");
+      const input = document.getElementById("pin-prompt-input");
+      const err = document.getElementById("pin-prompt-error");
+      const form = document.getElementById("pin-prompt-form");
+
+      document.getElementById("pin-prompt-title").textContent = title;
+      document.getElementById("pin-prompt-desc").textContent = desc;
+      input.value = "";
+      err.classList.add("hidden");
+      modal.classList.remove("hidden");
+      setTimeout(() => input.focus(), 50);
+
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        if (input.value.trim() === String(expectedPin)) {
+          modal.classList.add("hidden");
+          onSuccess();
+        } else {
+          err.classList.remove("hidden");
+          input.select();
+        }
+      };
+    }
+
+    // --- Firestore Strict Paths ---
+    const getBookingsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'bookings');
+    const getBookingDoc = (id) => doc(db, 'artifacts', appId, 'public', 'data', 'bookings', id);
+    const getCheckoutsCol = () => collection(db, 'artifacts', appId, 'public', 'data', 'checkouts');
+    const getSettingsDoc = () => doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'admin');
+
+    async function seedDemoData() {
+      const seeds = getDemoSeedBookings();
+      if (useMemoryFallback) {
+        bookings = seeds;
+        checkouts = [];
+        renderAll();
+        return;
+      }
+      if (!currentUser) return;
+      for (const item of seeds) {
+        const { id, ...data } = item;
+        await setDoc(getBookingDoc(id), data);
+      }
+      await setDoc(getSettingsDoc(), { pin: adminPin, seeded: true }, { merge: true });
+    }
+
+    async function resetDemoData() {
+      if (useMemoryFallback) {
+        bookings = getDemoSeedBookings();
+        checkouts = [];
+        renderAll();
+        showToast("데모 데이터가 초기화되었습니다.");
+        return;
+      }
+      if (!currentUser) return;
+      try {
+        const bSnap = await getDocs(getBookingsCol());
+        for (const d of bSnap.docs) await deleteDoc(d.ref);
+        const cSnap = await getDocs(getCheckoutsCol());
+        for (const d of cSnap.docs) await deleteDoc(d.ref);
+        await seedDemoData();
+        showToast("데모 데이터가 초기화되었습니다.");
+      } catch (err) {
+        console.error(err);
+        showToast("초기화 중 오류가 발생했습니다.");
+      }
+    }
+
+    // --- Init Firebase ---
+    async function initApp() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          throw new Error("No Firebase config");
+        }
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        const settingsSnap = await getDoc(getSettingsDoc());
+        if (settingsSnap.exists() && settingsSnap.data().pin) {
+          adminPin = settingsSnap.data().pin;
+        }
+
+        let initialSeedChecked = false;
+        onSnapshot(getBookingsCol(), async (snap) => {
+          bookings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (!initialSeedChecked) {
+            initialSeedChecked = true;
+            if (bookings.length === 0) {
+              await seedDemoData();
+              return;
+            }
+          }
+          document.getElementById("loading-view").classList.add("hidden");
+          switchTab(activeTab, false);
+          renderAll();
+        }, (err) => {
+          console.error("Bookings snapshot error:", err);
+          fallbackToMemory();
+        });
+
+        onSnapshot(getCheckoutsCol(), (snap) => {
+          checkouts = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+          if (isAdminUnlocked) renderAdminCheckouts();
+        }, (err) => console.error("Checkouts snapshot error:", err));
+
+      } catch (err) {
+        console.warn("Using local memory fallback:", err.message);
+        fallbackToMemory();
+      }
+    }
+
+    function fallbackToMemory() {
+      useMemoryFallback = true;
+      bookings = getDemoSeedBookings();
+      checkouts = [];
+      const syncEl = document.getElementById("sync-status");
+      syncEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span><span>로컬 시연</span>`;
+      syncEl.className = "flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200 shrink-0";
+      document.getElementById("loading-view").classList.add("hidden");
+      switchTab(activeTab, false);
+      renderAll();
+    }
+
+    // --- Navigation ---
+    function switchTab(tabName, scrollTop = true) {
+      activeTab = tabName;
+      ["calendar", "apply", "checkout", "admin"].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tabName);
+      });
+
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        const on = btn.dataset.tab === tabName;
+        btn.className = on
+          ? "nav-btn py-2 px-3 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-1.5 bg-emerald-700 text-white shadow-sm"
+          : "nav-btn py-2 px-3 rounded-xl text-sm font-semibold transition-all flex items-center justify-center gap-1.5 text-slate-600 hover:bg-slate-200/70";
+      });
+
+      document.querySelectorAll(".mobile-nav-btn").forEach(btn => {
+        const on = btn.dataset.tab === tabName;
+        btn.className = on
+          ? "mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-emerald-700"
+          : "mobile-nav-btn flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-400";
+      });
+
+      if (tabName === "apply") {
+        if (!document.getElementById("apply-date").value) {
+          document.getElementById("apply-date").value = selectedDateStr;
+        }
+        renderApplySlotsGrid();
+      }
+      if (tabName === "checkout") renderCheckoutSelect();
+      if (tabName === "admin") renderAdmin();
+      if (scrollTop) window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function renderAll() {
+      updatePendingBadges();
+      renderCalendar();
+      renderDayDetail();
+      if (activeTab === "apply") renderApplySlotsGrid();
+      if (activeTab === "checkout") renderCheckoutSelect();
+      if (isAdminUnlocked) renderAdmin();
+      if (currentLeaderBookingId && !document.getElementById("leader-modal").classList.contains("hidden")) {
+        renderLeaderModalContent(currentLeaderBookingId);
+      }
+    }
+
+    function updatePendingBadges() {
+      const cnt = bookings.filter(b => b.status === "pending").length;
+      document.querySelectorAll(".admin-pending-badge").forEach(el => {
+        el.textContent = cnt;
+        el.classList.toggle("hidden", cnt === 0);
+      });
+      const sub = document.getElementById("admin-sub-pending-count");
+      if (sub) sub.textContent = cnt;
+    }
+
+    // --- Calendar Rendering ---
+    function getEventsForDate(dateStr) {
+      return bookings
+        .filter(b => b.date === dateStr && b.status !== "rejected")
+        .sort((a, b) => (a.slots?.[0] || 0) - (b.slots?.[0] || 0));
+    }
+
+    function renderCalendar() {
+      document.getElementById("calendar-month-title").textContent = `${viewYear}년 ${viewMonth + 1}월`;
+      const grid = document.getElementById("calendar-grid");
+      grid.innerHTML = "";
+
+      const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+      for (let i = 0; i < firstDay; i++) {
+        const empty = document.createElement("div");
+        empty.className = "h-14 sm:h-16 rounded-xl bg-slate-50/50";
+        grid.appendChild(empty);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+        const events = getEventsForDate(dateStr);
+        const isSelected = dateStr === selectedDateStr;
+        const dow = (firstDay + day - 1) % 7;
+
+        const hasFullBlock = events.some(e => e.status === "blocked" && (!e.slots || e.slots.length >= ALL_SLOTS.length));
+        const hasBlock = events.some(e => e.status === "blocked");
+        const hasConfirmed = events.some(e => e.status === "confirmed");
+        const hasPending = events.some(e => e.status === "pending");
+
+        let bgClass = "bg-white hover:bg-slate-50 border-slate-200/80";
+        let badges = [];
+
+        if (hasFullBlock) {
+          bgClass = "bg-slate-100 hover:bg-slate-200/70 border-slate-200";
+          badges.push(`<span class="text-[9px] font-bold bg-slate-400 text-white px-1 rounded truncate max-w-full">정규강의</span>`);
+        } else {
+          if (hasConfirmed) {
+            bgClass = "bg-indigo-50/70 hover:bg-indigo-100/70 border-indigo-200";
+            const conf = events.find(e => e.status === "confirmed");
+            badges.push(`<span class="text-[9px] font-bold bg-indigo-600 text-white px-1 rounded truncate max-w-full">${escapeHtml(conf.ldtLevel.replace(" ", ""))}</span>`);
+          }
+          if (hasPending) {
+            if (!hasConfirmed) bgClass = "bg-amber-50/80 hover:bg-amber-100/70 border-amber-200";
+            badges.push(`<span class="text-[9px] font-bold bg-amber-500 text-white px-1 rounded truncate max-w-full">대기</span>`);
+          }
+          if (hasBlock && !hasFullBlock) {
+            badges.push(`<span class="text-[9px] font-bold bg-slate-400 text-white px-1 rounded truncate max-w-full">강의</span>`);
+          }
+          if (badges.length === 0) {
+            badges.push(`<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>`);
+          }
+        }
+
+        const ring = isSelected ? "ring-2 ring-emerald-700 ring-offset-1 border-emerald-700" : "border";
+        const numColor = hasFullBlock ? "text-slate-400" : dow === 0 ? "text-rose-500" : dow === 6 ? "text-indigo-600" : "text-slate-800";
+
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = `h-14 sm:h-16 rounded-xl p-1 flex flex-col items-center justify-between transition ${bgClass} ${ring}`;
+        cell.innerHTML = `
+          <span class="text-xs sm:text-sm font-bold ${numColor}">${day}</span>
+          <div class="w-full flex flex-col items-center gap-0.5 overflow-hidden">${badges.slice(0, 2).join("")}</div>
+        `;
+        cell.onclick = () => {
+          selectedDateStr = dateStr;
+          renderCalendar();
+          renderDayDetail();
+        };
+        grid.appendChild(cell);
+      }
+    }
+
+    // --- Selected Day Detail Panel (Multiple Events Supported, Strict Privacy) ---
+    function renderDayDetail() {
+      const panel = document.getElementById("day-detail-panel");
+      const events = getEventsForDate(selectedDateStr);
+      const formattedDate = formatKoreanDate(selectedDateStr);
+
+      // Calculate remaining available slots for quick-apply button
+      const occupied = getOccupiedSlotsMap(selectedDateStr);
+      const remainingCount = ALL_SLOTS.filter(s => !occupied.has(s)).length;
+
+      let headerHtml = `
+        <div class="flex items-center justify-between bg-white rounded-2xl shadow-sm border border-slate-200 px-4 py-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-900">${formattedDate}</h3>
+            <p class="text-[11px] text-slate-500">${remainingCount > 0 ? `예약 가능한 시간대 ${remainingCount}시간 남음` : "모든 시간대가 예약/차단되었습니다"}</p>
+          </div>
+          ${remainingCount > 0 ? `<button id="quick-apply-date-btn" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition shrink-0">+ 이 날 대여 신청</button>` : ""}
+        </div>
+      `;
+
+      if (events.length === 0) {
+        panel.innerHTML = headerHtml + `
+          <div class="bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-2">
+            <p class="text-sm font-semibold text-slate-700">예정된 강의나 스터디가 없습니다.</p>
+            <p class="text-xs text-slate-500">09:00 ~ 22:00 중 원하는 시간대를 1시간 단위로 신청하실 수 있습니다.</p>
+          </div>
+        `;
+      } else {
+        panel.innerHTML = headerHtml;
+        events.forEach(item => {
+          const card = document.createElement("div");
+          const timeText = formatSlotsSummary(item.slots);
+
+          if (item.status === "blocked") {
+            card.className = "bg-slate-100 border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-2";
+            card.innerHTML = `
+              <div>
+                <span class="inline-block text-[10px] font-bold bg-slate-500 text-white px-2 py-0.5 rounded-full mb-1">정규 강의 · 사용불가</span>
+                <h4 class="text-sm font-bold text-slate-800">${escapeHtml(item.reason || "정규 강의")}</h4>
+                <p class="text-xs text-slate-500 mt-0.5">⏰ ${timeText}</p>
+              </div>
+            `;
+            panel.appendChild(card);
+            return;
+          }
+
+          if (item.status === "pending") {
+            card.className = "bg-white border border-amber-200 rounded-2xl shadow-sm p-4 space-y-3";
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-block text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full mb-1">승인 대기 중</span>
+                  <h4 class="text-sm font-bold text-slate-900">${escapeHtml(item.ldtLevel)} · ${timeText}</h4>
+                  <p class="text-xs text-slate-500 mt-0.5">리더: <strong>${escapeHtml(item.repName)} 원장님</strong> · 모집 정원: ${item.maxCapacity > 0 ? item.maxCapacity + "명" : "제한없음"}</p>
+                </div>
+                <button class="cancel-booking-btn text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl border border-rose-200 transition shrink-0">예약 취소</button>
+              </div>
+              ${item.memo ? `<p class="text-xs text-slate-600 bg-amber-50/60 rounded-xl px-3 py-2">💬 ${escapeHtml(item.memo)}</p>` : ""}
+            `;
+            card.querySelector(".cancel-booking-btn").onclick = () => handleLeaderCancelBooking(item);
+            panel.appendChild(card);
+            return;
+          }
+
+          if (item.status === "confirmed") {
+            const participants = item.participants || [];
+            const currentCount = 1 + participants.length;
+            const isFull = item.maxCapacity > 0 && currentCount >= item.maxCapacity;
+            const capText = item.maxCapacity > 0 ? `${currentCount} / ${item.maxCapacity}명` : `${currentCount}명 (제한없음)`;
+
+            card.className = "bg-white border border-indigo-200 rounded-2xl shadow-sm p-4 space-y-3";
+            card.innerHTML = `
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="flex items-center gap-1.5 mb-1">
+                    <span class="text-[10px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-full">스터디 확정</span>
+                    <span class="text-[10px] font-bold ${isFull ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} px-2 py-0.5 rounded-full">${isFull ? '정원 마감' : capText}</span>
+                  </div>
+                  <h4 class="text-sm font-bold text-slate-900">${escapeHtml(item.ldtLevel)} · ${timeText}</h4>
+                </div>
+                <button class="cancel-booking-btn text-[11px] font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl border border-rose-200 transition shrink-0">예약 취소</button>
+              </div>
+
+              ${item.memo ? `<p class="text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2 leading-relaxed">💬 ${escapeHtml(item.memo)}</p>` : ""}
+
+              <!-- Public Participant Chips (NAMES ONLY, NO PHONES!) -->
+              <div>
+                <p class="text-[11px] font-semibold text-slate-500 mb-1.5">참여 원장님 명단 (연락처 비공개)</p>
+                <div class="flex flex-wrap gap-1.5 items-center" id="chips-${item.id}">
+                  <span class="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full text-xs font-bold">
+                    👑 ${escapeHtml(item.repName)} (리더)
+                  </span>
+                </div>
+              </div>
+
+              <!-- Action Buttons -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                <button class="join-study-btn py-2.5 px-3 rounded-xl ${isFull ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm'} font-bold text-xs transition" ${isFull ? 'disabled' : ''}>
+                  ${isFull ? '정원이 마감되었습니다' : '+ 함께 실습하기 (참여 신청)'}
+                </button>
+                <button class="leader-check-btn py-2.5 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs transition">
+                  🔑 리더 확인 (연락처/관리)
+                </button>
+              </div>
+            `;
+
+            // Render participant chips with individual cancel button
+            const chipsWrap = card.querySelector(`#chips-${item.id}`);
+            participants.forEach((p, idx) => {
+              const chip = document.createElement("span");
+              chip.className = "inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 pl-2.5 pr-1.5 py-1 rounded-full text-xs font-medium";
+              chip.innerHTML = `
+                <span>${escapeHtml(p.name)}</span>
+                <button type="button" class="p-cancel-btn text-[10px] font-bold text-slate-400 hover:text-rose-600 bg-white rounded-full px-1.5 py-0.2 border border-slate-200 transition">취소</button>
+              `;
+              chip.querySelector(".p-cancel-btn").onclick = () => handleParticipantSelfCancel(item, p, idx);
+              chipsWrap.appendChild(chip);
+            });
+
+            // Bind buttons
+            const joinBtn = card.querySelector(".join-study-btn");
+            if (!isFull) {
+              joinBtn.onclick = () => {
+                document.getElementById("join-booking-id").value = item.id;
+                document.getElementById("join-modal-info").innerHTML = `
+                  <strong>${formattedDate}</strong> · ${escapeHtml(item.ldtLevel)}<br/>
+                  ⏰ ${timeText} · 리더: ${escapeHtml(item.repName)} 원장님 (${capText})
+                `;
+                document.getElementById("join-form").reset();
+                document.getElementById("join-modal").classList.remove("hidden");
+              };
+            }
+
+            card.querySelector(".leader-check-btn").onclick = () => {
+              openPinPrompt(
+                "🔑 리더 비밀번호 확인",
+                `${item.repName} 원장님이 예약 시 설정한 4자리 비밀번호를 입력하면 참여자 연락처를 확인할 수 있습니다. (시연용: 1111)`,
+                item.leaderPin || "1111",
+                () => {
+                  currentLeaderBookingId = item.id;
+                  renderLeaderModalContent(item.id);
+                  document.getElementById("leader-modal").classList.remove("hidden");
+                }
+              );
+            };
+
+            card.querySelector(".cancel-booking-btn").onclick = () => handleLeaderCancelBooking(item);
+            panel.appendChild(card);
+          }
+        });
+      }
+
+      const quickBtn = document.getElementById("quick-apply-date-btn");
+      if (quickBtn) {
+        quickBtn.onclick = () => {
+          document.getElementById("apply-date").value = selectedDateStr;
+          selectedApplySlots.clear();
+          switchTab("apply");
+        };
+      }
+    }
+
+    // --- Leader Modal Content ---
+    function renderLeaderModalContent(bookingId) {
+      const item = bookings.find(b => b.id === bookingId);
+      if (!item) return;
+      const participants = item.participants || [];
+      document.getElementById("leader-modal-sub").textContent = `${formatKoreanDate(item.date)} · ${item.ldtLevel} · ${formatSlotsSummary(item.slots)}`;
+
+      const listEl = document.getElementById("leader-participants-list");
+      listEl.innerHTML = `
+        <div class="flex items-center justify-between bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 text-xs">
+          <div>
+            <span class="font-bold text-emerald-900">👑 ${escapeHtml(item.repName)} 원장님 (리더)</span>
+          </div>
+          <a href="tel:${escapeHtml(item.repPhone)}" class="font-bold text-emerald-700 underline">${escapeHtml(item.repPhone)}</a>
+        </div>
+      `;
+
+      if (participants.length === 0) {
+        listEl.innerHTML += `<p class="text-xs text-slate-400 text-center py-6">아직 합류한 참여자가 없습니다.</p>`;
+      } else {
+        participants.forEach((p, idx) => {
+          const row = document.createElement("div");
+          row.className = "flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs";
+          row.innerHTML = `
+            <div class="min-w-0">
+              <p class="font-bold text-slate-800">${escapeHtml(p.name)} 원장님</p>
+              <a href="tel:${escapeHtml(p.phone)}" class="text-indigo-600 font-semibold underline">${escapeHtml(p.phone)}</a>
+            </div>
+            <button class="remove-p-btn text-[11px] font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 transition shrink-0">제외</button>
+          `;
+          row.querySelector(".remove-p-btn").onclick = () => {
+            openConfirmModal("참여자 제외", `${p.name} 원장님을 스터디 참여 명단에서 제외하시겠습니까?`, async () => {
+              const updated = participants.filter((_, i) => i !== idx);
+              await updateParticipants(item.id, updated);
+              showToast(`${p.name} 원장님이 명단에서 제외되었습니다.`);
+            });
+          };
+          listEl.appendChild(row);
+        });
+      }
+
+      document.getElementById("leader-copy-all-btn").onclick = () => {
+        const lines = [
+          `[광명 LDT 스터디 참여자 명단]`,
+          `• 일시: ${formatKoreanDate(item.date)} ${formatSlotsSummary(item.slots)}`,
+          `• 과정: ${item.ldtLevel}`,
+          `• 리더: ${item.repName} (${item.repPhone})`,
+          ...participants.map((p, i) => `• 참여${i + 1}: ${p.name} (${p.phone})`)
+        ];
+        copyTextToClipboard(lines.join("\n"));
+      };
+    }
+
+    // --- Cancellation Handlers ---
+    function handleLeaderCancelBooking(item) {
+      openPinPrompt(
+        "예약 취소 (리더 확인)",
+        `${formatKoreanDate(item.date)} (${item.ldtLevel}) 예약을 취소하려면 리더 비밀번호 4자리를 입력하세요. (시연용: 1111)`,
+        item.leaderPin || "1111",
+        async () => {
+          const wasConfirmed = item.status === "confirmed";
+          if (useMemoryFallback) {
+            bookings = bookings.filter(b => b.id !== item.id);
+            renderAll();
+          } else if (currentUser) {
+            await deleteDoc(getBookingDoc(item.id));
+          }
+          showToast("예약이 취소되어 해당 시간대가 다시 비워졌습니다.");
+
+          if (wasConfirmed) {
+            const msg = `[광명 LDT 강의실 스터디 취소 안내]\n• 일시: ${formatKoreanDate(item.date)} ${formatSlotsSummary(item.slots)}\n• 과정: ${item.ldtLevel}\n• 리더: ${item.repName} 원장님\n일정 사정으로 해당 스터디 대여를 취소했습니다. 다른 원장님들께서 자유롭게 예약하실 수 있습니다.`;
+            openKakaoModal("확정 스터디가 취소되었습니다", "단톡방에 취소 안내를 공유하실 수 있습니다.", msg, "카톡 취소 안내 문구 복사");
+          }
+        }
+      );
+    }
+
+    function handleParticipantSelfCancel(bookingItem, participant, idx) {
+      openPinPrompt(
+        "참여 개별 취소",
+        `${participant.name} 원장님의 참여를 취소하려면 신청 시 입력한 4자리 비밀번호를 입력하세요. (시연용: 1111)`,
+        participant.pin || "1111",
+        async () => {
+          const updated = (bookingItem.participants || []).filter((_, i) => i !== idx);
+          await updateParticipants(bookingItem.id, updated);
+          showToast(`${participant.name} 원장님의 참여가 취소되었습니다.`);
+        }
+      );
+    }
+
+    async function updateParticipants(bookingId, updatedList) {
+      if (useMemoryFallback) {
+        const target = bookings.find(b => b.id === bookingId);
+        if (target) target.participants = updatedList;
+        renderAll();
+      } else if (currentUser) {
+        await updateDoc(getBookingDoc(bookingId), { participants: updatedList });
+      }
+    }
+
+    // --- Join Study Submit ---
+    document.getElementById("join-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const bookingId = document.getElementById("join-booking-id").value;
+      const name = document.getElementById("join-name").value.trim();
+      const phone = document.getElementById("join-phone").value.trim();
+      const pin = document.getElementById("join-pin").value.trim();
+
+      const target = bookings.find(b => b.id === bookingId);
+      if (!target) return;
+      const currentList = target.participants || [];
+      if (target.maxCapacity > 0 && (1 + currentList.length) >= target.maxCapacity) {
+        showToast("이미 정원이 마감되었습니다.");
+        return;
+      }
+
+      const updated = [...currentList, { id: "p-" + Date.now(), name, phone, pin }];
+      await updateParticipants(bookingId, updated);
+      document.getElementById("join-modal").classList.add("hidden");
+      showToast(`${name} 원장님, 스터디 참여 신청이 완료되었습니다!`);
+    });
+
+    // --- TAB 2: 1-Hour Slot Grid & Rental Application ---
+    function getOccupiedSlotsMap(dateStr) {
+      const map = new Map(); // slot -> reason/label
+      const events = getEventsForDate(dateStr);
+      events.forEach(ev => {
+        const slots = ev.slots && ev.slots.length > 0 ? ev.slots : ALL_SLOTS;
+        const label = ev.status === "blocked" ? "정규강의" : ev.status === "confirmed" ? "예약확정" : "승인대기";
+        slots.forEach(s => map.set(Number(s), label));
+      });
+      return map;
+    }
+
+    function renderApplySlotsGrid() {
+      const dateStr = document.getElementById("apply-date").value;
+      const grid = document.getElementById("apply-slots-grid");
+      grid.innerHTML = "";
+
+      const occupied = dateStr ? getOccupiedSlotsMap(dateStr) : new Map();
+
+      // Remove any previously selected slots that became occupied
+      for (const s of [...selectedApplySlots]) {
+        if (occupied.has(s)) selectedApplySlots.delete(s);
+      }
+
+      ALL_SLOTS.forEach(hour => {
+        const isOccupied = occupied.has(hour);
+        const isSelected = selectedApplySlots.has(hour);
+        const label = `${String(hour).padStart(2, "0")}:00~${String(hour + 1).padStart(2, "0")}:00`;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.disabled = isOccupied;
+
+        if (isOccupied) {
+          btn.className = "py-2 px-1.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-[11px] font-medium cursor-not-allowed flex flex-col items-center justify-center";
+          btn.innerHTML = `<span class="line-through">${label}</span><span class="text-[9px] text-slate-500 mt-0.5">${occupied.get(hour)}</span>`;
+        } else if (isSelected) {
+          btn.className = "py-2 px-1.5 rounded-xl border-2 border-emerald-700 bg-emerald-700 text-white text-[11px] font-bold shadow-sm transition flex flex-col items-center justify-center";
+          btn.innerHTML = `<span>${label}</span><span class="text-[9px] text-emerald-100 mt-0.5">✓ 선택됨</span>`;
+        } else {
+          btn.className = "py-2 px-1.5 rounded-xl border border-slate-200 bg-white hover:border-emerald-500 hover:bg-emerald-50/50 text-slate-700 text-[11px] font-semibold transition flex flex-col items-center justify-center";
+          btn.innerHTML = `<span>${label}</span><span class="text-[9px] text-emerald-600 mt-0.5">가능</span>`;
+        }
+
+        if (!isOccupied) {
+          btn.onclick = () => {
+            if (selectedApplySlots.has(hour)) selectedApplySlots.delete(hour);
+            else selectedApplySlots.add(hour);
+            renderApplySlotsGrid();
+          };
+        }
+        grid.appendChild(btn);
+      });
+
+      const summaryEl = document.getElementById("apply-slots-summary-text");
+      summaryEl.textContent = selectedApplySlots.size > 0
+        ? formatSlotsSummary([...selectedApplySlots])
+        : "시간을 선택해 주세요";
+
+      updateApplySubmitButtonState();
+    }
+
+    function updateApplySubmitButtonState() {
+      const checks = [...document.querySelectorAll(".apply-rule-check")];
+      const allChecked = checks.every(c => c.checked);
+      const hasSlots = selectedApplySlots.size > 0;
+      document.getElementById("apply-submit-btn").disabled = !(allChecked && hasSlots);
+    }
+
+    document.getElementById("apply-date").addEventListener("change", () => {
+      selectedApplySlots.clear();
+      renderApplySlotsGrid();
+    });
+    document.getElementById("clear-slots-btn").addEventListener("click", () => {
+      selectedApplySlots.clear();
+      renderApplySlotsGrid();
+    });
+    document.querySelectorAll(".apply-rule-check").forEach(chk => {
+      chk.addEventListener("change", updateApplySubmitButtonState);
+    });
+
+    document.getElementById("rental-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (selectedApplySlots.size === 0) {
+        showToast("최소 1시간 이상 선택해 주세요.");
+        return;
+      }
+
+      const date = document.getElementById("apply-date").value;
+      const slots = [...selectedApplySlots].sort((a, b) => a - b);
+      const ldtLevel = document.querySelector('input[name="ldtLevel"]:checked').value;
+      const maxCapacity = Number(document.getElementById("apply-max-capacity").value);
+      const repName = document.getElementById("apply-name").value.trim();
+      const repPhone = document.getElementById("apply-phone").value.trim();
+      const leaderPin = document.getElementById("apply-pin").value.trim();
+      const memo = document.getElementById("apply-memo").value.trim();
+
+      const newBooking = {
+        date,
+        type: "booking",
+        status: "pending",
+        slots,
+        ldtLevel,
+        repName,
+        repPhone,
+        leaderPin,
+        maxCapacity,
+        memo,
+        participants: [],
+        createdAt: Date.now()
+      };
+
+      try {
+        if (useMemoryFallback) {
+          bookings.push({ id: "local-" + Date.now(), ...newBooking });
+          renderAll();
+        } else if (currentUser) {
+          await addDoc(getBookingsCol(), newBooking);
+        }
+
+        const timeSummary = formatSlotsSummary(slots);
+        const kakaoMsg = `[광명 LDT 강의실 대여 신청]\n• 날짜: ${formatKoreanDate(date)}\n• 시간: ${timeSummary}\n• 단계: ${ldtLevel}\n• 리더: ${repName} 원장님 (정원 ${maxCapacity > 0 ? maxCapacity + '명' : '제한없음'})\n박수호 원장님, 관리자 페이지에서 승인 부탁드립니다! 🙏`;
+
+        document.getElementById("rental-form").reset();
+        selectedApplySlots.clear();
+        selectedDateStr = date;
+        const [y, m] = date.split("-").map(Number);
+        viewYear = y;
+        viewMonth = m - 1;
+        switchTab("calendar", false);
+
+        openKakaoModal(
+          "대여 신청이 접수되었습니다!",
+          "아래 문구를 복사해 박수호 원장님 또는 단톡방에 보내시면 빠르게 승인됩니다.",
+          kakaoMsg,
+          "카톡 승인요청 문구 복사하기"
+        );
+      } catch (err) {
+        console.error(err);
+        showToast("신청 저장 중 오류가 발생했습니다.");
+      }
+    });
+
+    // --- TAB 3: Checkout Checklist & Photo Compression (max 600px) ---
+    function renderCheckoutSelect() {
+      const sel = document.getElementById("checkout-session-select");
+      const prev = sel.value;
+      const confirmed = bookings.filter(b => b.status === "confirmed").sort((a, b) => b.date.localeCompare(a.date));
+
+      sel.innerHTML = `<option value="">확정된 스터디를 선택해 주세요</option>`;
+      confirmed.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = `${item.date} · ${formatSlotsSummary(item.slots)} · ${item.ldtLevel} (${item.repName})`;
+        if (item.id === prev) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      const manualOpt = document.createElement("option");
+      manualOpt.value = "manual";
+      manualOpt.textContent = "✏️ 직접 날짜/스터디 입력하기";
+      if (prev === "manual") manualOpt.selected = true;
+      sel.appendChild(manualOpt);
+    }
+
+    document.getElementById("checkout-session-select").addEventListener("change", (e) => {
+      const isManual = e.target.value === "manual";
+      document.getElementById("checkout-manual-fields").classList.toggle("hidden", !isManual);
+      document.getElementById("checkout-manual-date").required = isManual;
+    });
+
+    document.getElementById("checkout-photo-input").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 600;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxW) {
+            h = Math.round((h * maxW) / w);
+            w = maxW;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          compressedPhotoDataUrl = canvas.toDataURL("image/jpeg", 0.65);
+
+          document.getElementById("checkout-photo-preview").src = compressedPhotoDataUrl;
+          document.getElementById("checkout-photo-placeholder").classList.add("hidden");
+          document.getElementById("checkout-photo-preview-wrap").classList.remove("hidden");
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("checkout-photo-remove").addEventListener("click", () => {
+      compressedPhotoDataUrl = null;
+      document.getElementById("checkout-photo-input").value = "";
+      document.getElementById("checkout-photo-preview-wrap").classList.add("hidden");
+      document.getElementById("checkout-photo-placeholder").classList.remove("hidden");
+    });
+
+    document.getElementById("checkout-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const selVal = document.getElementById("checkout-session-select").value;
+      const submitter = document.getElementById("checkout-submitter").value.trim();
+      const note = document.getElementById("checkout-note").value.trim();
+
+      let dateStr = "";
+      let sessionLabel = "";
+      if (selVal === "manual") {
+        dateStr = document.getElementById("checkout-manual-date").value;
+        sessionLabel = document.getElementById("checkout-manual-title").value.trim() || "자율 스터디";
+      } else {
+        const target = bookings.find(b => b.id === selVal);
+        if (!target) { showToast("일정을 선택해 주세요."); return; }
+        dateStr = target.date;
+        sessionLabel = `${target.ldtLevel} (${formatSlotsSummary(target.slots)})`;
+      }
+
+      const logData = {
+        bookingId: selVal === "manual" ? null : selVal,
+        date: dateStr,
+        sessionLabel,
+        submittedBy: submitter,
+        submittedAt: new Date().toLocaleString("ko-KR"),
+        note,
+        photoDataUrl: compressedPhotoDataUrl || null,
+        createdAt: Date.now()
+      };
+
+      try {
+        if (useMemoryFallback) {
+          checkouts.unshift({ id: "chk-" + Date.now(), ...logData });
+          if (isAdminUnlocked) renderAdminCheckouts();
+        } else if (currentUser) {
+          await addDoc(getCheckoutsCol(), logData);
+        }
+
+        const kakaoMsg = `[광명 LDT 강의실 퇴실 점검 완료]\n• 날짜: ${formatKoreanDate(dateStr)} (${sessionLabel})\n• 점검자: ${submitter} 원장님\n• 종량제 쓰레기 수거, 분리수거 및 실외 완전 배출, 베드 정돈, 냉난방기·조명 전원 OFF 및 문단속 모두 완료했습니다! ✨`;
+
+        document.getElementById("checkout-form").reset();
+        document.getElementById("checkout-manual-fields").classList.add("hidden");
+        compressedPhotoDataUrl = null;
+        document.getElementById("checkout-photo-preview-wrap").classList.add("hidden");
+        document.getElementById("checkout-photo-placeholder").classList.remove("hidden");
+
+        openKakaoModal(
+          "퇴실 점검이 제출되었습니다!",
+          "쾌적한 강의실 유지에 감사드립니다. 아래 문구를 단톡방에 공유해 주세요.",
+          kakaoMsg,
+          "카톡 퇴실완료 보고 문구 복사하기"
+        );
+      } catch (err) {
+        console.error(err);
+        showToast("퇴실 점검 저장 중 오류가 발생했습니다.");
+      }
+    });
+
+    // --- TAB 4: Admin Console ---
+    document.getElementById("admin-pin-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("admin-pin-input").value.trim();
+      const err = document.getElementById("admin-pin-error");
+      if (input === adminPin) {
+        isAdminUnlocked = true;
+        err.classList.add("hidden");
+        document.getElementById("admin-pin-input").value = "";
+        document.getElementById("admin-pin-gate").classList.add("hidden");
+        document.getElementById("admin-console").classList.remove("hidden");
+        renderAdmin();
+      } else {
+        err.classList.remove("hidden");
+      }
+    });
+
+    document.getElementById("admin-logout-btn").addEventListener("click", () => {
+      isAdminUnlocked = false;
+      document.getElementById("admin-console").classList.add("hidden");
+      document.getElementById("admin-pin-gate").classList.remove("hidden");
+    });
+
+    document.querySelectorAll(".admin-sub-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeAdminTab = btn.dataset.adminTab;
+        renderAdmin();
+      });
+    });
+
+    // Admin block time mode toggle
+    document.querySelectorAll('input[name="blockTimeMode"]').forEach(r => {
+      r.addEventListener("change", (e) => {
+        const isCustom = e.target.value === "custom";
+        document.getElementById("admin-block-slots-grid").classList.toggle("hidden", !isCustom);
+        if (isCustom) renderAdminBlockSlotsGrid();
+      });
+    });
+
+    function renderAdminBlockSlotsGrid() {
+      const grid = document.getElementById("admin-block-slots-grid");
+      grid.innerHTML = "";
+      ALL_SLOTS.forEach(hour => {
+        const on = selectedAdminBlockSlots.has(hour);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = on
+          ? "py-1.5 rounded-lg bg-slate-800 text-white text-[11px] font-bold"
+          : "py-1.5 rounded-lg bg-white border border-slate-300 text-slate-600 text-[11px] font-medium";
+        btn.textContent = `${String(hour).padStart(2, "0")}:00`;
+        btn.onclick = () => {
+          if (selectedAdminBlockSlots.has(hour)) selectedAdminBlockSlots.delete(hour);
+          else selectedAdminBlockSlots.add(hour);
+          renderAdminBlockSlotsGrid();
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    function renderAdmin() {
+      if (!isAdminUnlocked) return;
+      document.querySelectorAll(".admin-sub-btn").forEach(btn => {
+        const on = btn.dataset.adminTab === activeAdminTab;
+        btn.className = on
+          ? "admin-sub-btn py-2 px-1 rounded-xl text-[11px] sm:text-xs font-bold transition flex items-center justify-center gap-1 bg-white text-emerald-700 shadow-xs"
+          : "admin-sub-btn py-2 px-1 rounded-xl text-[11px] sm:text-xs font-semibold transition flex items-center justify-center gap-1 text-slate-600 hover:text-slate-900";
+      });
+
+      ["pending", "block", "confirmed", "checkouts"].forEach(t => {
+        document.getElementById(`admin-panel-${t}`).classList.toggle("hidden", t !== activeAdminTab);
+      });
+
+      renderAdminPending();
+      renderAdminBlocked();
+      renderAdminConfirmed();
+      renderAdminCheckouts();
+    }
+
+    function renderAdminPending() {
+      const el = document.getElementById("admin-panel-pending");
+      const list = bookings.filter(b => b.status === "pending").sort((a, b) => a.date.localeCompare(b.date));
+      if (list.length === 0) {
+        el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">현재 승인 대기 중인 대여 신청이 없습니다.</div>`;
+        return;
+      }
+      el.innerHTML = "";
+      list.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "bg-white rounded-2xl shadow-sm border border-amber-200 p-4 space-y-3";
+        card.innerHTML = `
+          <div>
+            <span class="inline-block text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full mb-1">승인 대기</span>
+            <h4 class="text-sm font-bold text-slate-900">${formatKoreanDate(item.date)} · ${escapeHtml(item.ldtLevel)}</h4>
+            <p class="text-xs text-slate-500">⏰ ${formatSlotsSummary(item.slots)} · 정원 ${item.maxCapacity > 0 ? item.maxCapacity + '명' : '제한없음'}</p>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 text-xs space-y-1">
+            <div class="flex justify-between"><span class="text-slate-500">리더</span><strong class="text-slate-900">${escapeHtml(item.repName)} 원장님</strong></div>
+            <div class="flex justify-between"><span class="text-slate-500">연락처</span><a href="tel:${escapeHtml(item.repPhone)}" class="font-bold text-emerald-700 underline">${escapeHtml(item.repPhone)}</a></div>
+            ${item.memo ? `<div class="pt-1.5 border-t border-slate-200 text-slate-600">메모: ${escapeHtml(item.memo)}</div>` : ""}
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="approve-btn py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs transition">승인하기</button>
+            <button class="reject-btn py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs transition">반려(삭제)</button>
+          </div>
+        `;
+        card.querySelector(".approve-btn").onclick = async () => {
+          if (useMemoryFallback) { item.status = "confirmed"; renderAll(); }
+          else if (currentUser) await updateDoc(getBookingDoc(item.id), { status: "confirmed" });
+          showToast(`${item.repName} 원장님의 대여 신청이 승인되었습니다.`);
+        };
+        card.querySelector(".reject-btn").onclick = () => {
+          openConfirmModal("신청 반려(삭제)", `${item.repName} 원장님의 ${item.date} 신청을 반려하고 삭제하시겠습니까?`, async () => {
+            if (useMemoryFallback) { bookings = bookings.filter(b => b.id !== item.id); renderAll(); }
+            else if (currentUser) await deleteDoc(getBookingDoc(item.id));
+            showToast("신청이 반려(삭제)되었습니다.");
+          });
+        };
+        el.appendChild(card);
+      });
+    }
+
+    function renderAdminBlocked() {
+      const el = document.getElementById("admin-blocked-list");
+      const list = bookings.filter(b => b.status === "blocked").sort((a, b) => a.date.localeCompare(b.date));
+      if (list.length === 0) {
+        el.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">차단된 일정이 없습니다.</p>`;
+        return;
+      }
+      el.innerHTML = "";
+      list.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5";
+        row.innerHTML = `
+          <div>
+            <p class="text-xs font-bold text-slate-800">${formatKoreanDate(item.date)} · ${escapeHtml(item.reason)}</p>
+            <p class="text-[11px] text-slate-500">⏰ ${formatSlotsSummary(item.slots)}</p>
+          </div>
+          <button class="unblock-btn text-xs font-semibold text-rose-600 hover:bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 transition shrink-0">해제</button>
+        `;
+        row.querySelector(".unblock-btn").onclick = async () => {
+          if (useMemoryFallback) { bookings = bookings.filter(b => b.id !== item.id); renderAll(); }
+          else if (currentUser) await deleteDoc(getBookingDoc(item.id));
+          showToast(`${item.date} 차단이 해제되었습니다.`);
+        };
+        el.appendChild(row);
+      });
+    }
+
+    document.getElementById("block-date-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const startStr = document.getElementById("block-start-date").value;
+      const endStr = document.getElementById("block-end-date").value || startStr;
+      const reason = document.getElementById("block-reason").value.trim();
+      const mode = document.querySelector('input[name="blockTimeMode"]:checked').value;
+
+      if (endStr < startStr) { showToast("종료 날짜는 시작 날짜 이후여야 합니다."); return; }
+      const slots = mode === "all" ? [...ALL_SLOTS] : [...selectedAdminBlockSlots].sort((a, b) => a - b);
+      if (slots.length === 0) { showToast("차단할 시간대를 선택해 주세요."); return; }
+
+      const dates = [];
+      let curr = new Date(startStr + "T00:00:00");
+      const end = new Date(endStr + "T00:00:00");
+      let safety = 0;
+      while (curr <= end && safety < 31) {
+        dates.push(`${curr.getFullYear()}-${String(curr.getMonth() + 1).padStart(2, "0")}-${String(curr.getDate()).padStart(2, "0")}`);
+        curr.setDate(curr.getDate() + 1);
+        safety++;
+      }
+
+      for (const dStr of dates) {
+        const docData = { date: dStr, type: "blocked", status: "blocked", slots, reason, createdAt: Date.now() };
+        if (useMemoryFallback) bookings.push({ id: "blk-" + dStr + "-" + Math.random().toString(36).slice(2, 6), ...docData });
+        else if (currentUser) await addDoc(getBookingsCol(), docData);
+      }
+      if (useMemoryFallback) renderAll();
+      document.getElementById("block-date-form").reset();
+      selectedAdminBlockSlots.clear();
+      document.getElementById("admin-block-slots-grid").classList.add("hidden");
+      showToast(`${dates.length}일 일정이 사용 불가로 등록되었습니다.`);
+    });
+
+    function renderAdminConfirmed() {
+      const el = document.getElementById("admin-panel-confirmed");
+      const list = bookings.filter(b => b.status === "confirmed").sort((a, b) => a.date.localeCompare(b.date));
+      if (list.length === 0) {
+        el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">확정된 스터디 일정이 없습니다.</div>`;
+        return;
+      }
+      el.innerHTML = "";
+      list.forEach(item => {
+        const participants = item.participants || [];
+        const card = document.createElement("div");
+        card.className = "bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3";
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">${formatKoreanDate(item.date)} · ${escapeHtml(item.ldtLevel)}</h4>
+              <p class="text-xs text-slate-500">⏰ ${formatSlotsSummary(item.slots)} · 총 ${1 + participants.length}명</p>
+            </div>
+            <button class="admin-del-booking-btn text-[11px] font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 px-2.5 py-1 rounded-lg border border-rose-200 transition shrink-0">예약 취소</button>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-3 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-800">👑 리더: ${escapeHtml(item.repName)}</span>
+              <a href="tel:${escapeHtml(item.repPhone)}" class="font-bold text-emerald-700 underline">${escapeHtml(item.repPhone)}</a>
+            </div>
+            <div id="admin-p-list-${item.id}" class="space-y-1 pt-1 border-t border-slate-200"></div>
+          </div>
+        `;
+
+        const pWrap = card.querySelector(`#admin-p-list-${item.id}`);
+        if (participants.length === 0) {
+          pWrap.innerHTML = `<p class="text-[11px] text-slate-400">추가 참여자 없음</p>`;
+        } else {
+          participants.forEach((p, idx) => {
+            const pRow = document.createElement("div");
+            pRow.className = "flex items-center justify-between gap-2";
+            pRow.innerHTML = `
+              <span class="text-slate-700">${escapeHtml(p.name)} <a href="tel:${escapeHtml(p.phone)}" class="text-indigo-600 underline ml-1">${escapeHtml(p.phone)}</a></span>
+              <button class="admin-rm-p text-[10px] text-rose-600 hover:underline font-semibold">참여취소</button>
+            `;
+            pRow.querySelector(".admin-rm-p").onclick = () => {
+              openConfirmModal("관리자 권한 참여 취소", `${p.name} 원장님의 참여를 취소하시겠습니까?`, async () => {
+                const updated = participants.filter((_, i) => i !== idx);
+                await updateParticipants(item.id, updated);
+                showToast("참여가 취소되었습니다.");
+              });
+            };
+            pWrap.appendChild(pRow);
+          });
+        }
+
+        card.querySelector(".admin-del-booking-btn").onclick = () => {
+          openConfirmModal("관리자 권한 예약 취소", `${formatKoreanDate(item.date)} (${item.repName} 원장님) 스터디를 취소하시겠습니까?`, async () => {
+            if (useMemoryFallback) { bookings = bookings.filter(b => b.id !== item.id); renderAll(); }
+            else if (currentUser) await deleteDoc(getBookingDoc(item.id));
+            showToast("일정이 취소되었습니다.");
+          });
+        };
+        el.appendChild(card);
+      });
+    }
+
+    function renderAdminCheckouts() {
+      const el = document.getElementById("admin-panel-checkouts");
+      if (checkouts.length === 0) {
+        el.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">제출된 퇴실 점검 내역이 없습니다.</div>`;
+        return;
+      }
+      el.innerHTML = "";
+      checkouts.forEach(c => {
+        const card = document.createElement("div");
+        card.className = "bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center justify-between gap-3";
+        card.innerHTML = `
+          <div class="min-w-0 space-y-0.5">
+            <span class="inline-block text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">✓ 4항목 점검 완료</span>
+            <h4 class="text-sm font-bold text-slate-900 truncate">${formatKoreanDate(c.date)} · ${escapeHtml(c.sessionLabel)}</h4>
+            <p class="text-xs text-slate-500">제출자: ${escapeHtml(c.submittedBy)} 원장님 · ${escapeHtml(c.submittedAt)}</p>
+            ${c.note ? `<p class="text-xs text-slate-600">메모: ${escapeHtml(c.note)}</p>` : ""}
+          </div>
+          ${c.photoDataUrl ? `<img src="${c.photoDataUrl}" alt="인증 썸네일" class="w-16 h-16 rounded-xl object-cover border border-slate-200 cursor-pointer shrink-0 hover:opacity-90 transition" />` : `<span class="text-[11px] text-slate-400 shrink-0">사진 없음</span>`}
+        `;
+        const imgEl = card.querySelector("img");
+        if (imgEl) {
+          imgEl.onclick = () => {
+            document.getElementById("inspection-modal-body").innerHTML = `
+              <div class="bg-slate-50 rounded-xl p-3 text-xs space-y-1">
+                <div><strong>일정:</strong> ${formatKoreanDate(c.date)} (${escapeHtml(c.sessionLabel)})</div>
+                <div><strong>제출자:</strong> ${escapeHtml(c.submittedBy)} 원장님 (${escapeHtml(c.submittedAt)})</div>
+                <div><strong>메모:</strong> ${escapeHtml(c.note || "없음")}</div>
+              </div>
+              <img src="${c.photoDataUrl}" alt="확대 사진" class="w-full rounded-xl border border-slate-200 shadow-sm" />
+            `;
+            document.getElementById("inspection-modal").classList.remove("hidden");
+          };
+        }
+        el.appendChild(card);
+      });
+    }
+
+    document.getElementById("change-pin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const newPin = document.getElementById("new-pin-input").value.trim();
+      if (!/^\d{4}$/.test(newPin)) { showToast("4자리 숫자로 입력해 주세요."); return; }
+      adminPin = newPin;
+      if (!useMemoryFallback && currentUser) await setDoc(getSettingsDoc(), { pin: newPin }, { merge: true });
+      document.getElementById("new-pin-input").value = "";
+      showToast("관리자 PIN이 변경되었습니다.");
+    });
+
+    document.getElementById("reset-demo-btn").addEventListener("click", () => {
+      openConfirmModal("데모 데이터 초기화", "모든 데이터를 지우고 2027년 1~2월 시연용 기본 데이터로 되돌리시겠습니까?", resetDemoData);
+    });
+
+    // --- Common Event Listeners ---
+    document.querySelectorAll(".nav-btn, .mobile-nav-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+    document.getElementById("prev-month-btn").addEventListener("click", () => {
+      viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; } renderCalendar();
+    });
+    document.getElementById("next-month-btn").addEventListener("click", () => {
+      viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; } renderCalendar();
+    });
+    document.querySelectorAll(".jump-month-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const [y, m] = btn.dataset.jump.split("-").map(Number);
+        viewYear = y; viewMonth = m - 1; renderCalendar();
+      });
+    });
+    document.querySelectorAll(".close-modal-btn").forEach(btn => {
+      btn.addEventListener("click", () => btn.closest(".fixed").classList.add("hidden"));
+    });
+
+    initApp();
+  </script>
+</body>
+</html>
